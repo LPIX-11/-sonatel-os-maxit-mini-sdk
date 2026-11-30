@@ -69,6 +69,7 @@ describe('screen.protect', () => {
   });
 
   it('is inert in DevTools', async () => {
+    wx.getSystemInfoSync = () => ({ platform: 'devtools' });
     expect(await screen.protect(true)).toEqual({ platform: 'devtools', masked: false });
   });
 });

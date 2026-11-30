@@ -8,7 +8,9 @@ import { vi } from 'vitest';
 const makeWx = () => ({
   invokeNativePlugin: undefined,
   showModal: vi.fn(({ success }) => success && success({ confirm: true })),
-  getSystemInfoSync: () => ({ platform: 'devtools' }),
+  // A phone: under DevTools the SDK simulates by itself, and most tests are about the real host.
+  getSystemInfoSync: () => ({ platform: 'ios' }),
+  request: undefined,
   scanCode: undefined,
   setVisualEffectOnCapture: undefined,
 });

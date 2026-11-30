@@ -3,9 +3,9 @@
 //
 //   import { miniSDK } from './sdk/index.js';
 //
-//   miniSDK.configure({ simulate: __DEV__ && SIMULATE, log });
+//   miniSDK.configure({ broker: { gatewayUrl, appId }, log });
 //   const user  = await miniSDK.user();            // { msisdn, fullName, … }
-//   const code  = await miniSDK.login();           // one-time code for the auth broker
+//   const { accessToken, baseUrl } = await miniSDK.session();   // through the auth broker
 //   const { txnid } = await miniSDK.pay({ amount, receiver, receiverName, message, serviceId });
 //   const sent  = await miniSDK.transfer({ amount, receiver, receiverName });  // person to person
 //   const book  = await miniSDK.contacts();        // [{ name, msisdn: [] }]
@@ -23,6 +23,7 @@
 // ============================================================================
 
 import { configure, resetConfig, isSimulated, DEFAULT_FIXTURES } from './core/config.js';
+import { session, API as SESSION_API } from './apis/session.js';
 import { hasHost, runtime, invoke, withRetry } from './core/invoke.js';
 import { HostError, ERROR_CODES, isHostError } from './core/errors.js';
 import { user, API as USER_API } from './apis/user.js';
@@ -48,12 +49,13 @@ import { scan, API as SCAN_API } from './apis/scan.js';
 import { normaliseMsisdn, isSenegalMobile, identityOf } from './helpers/msisdn.js';
 
 /** The SDK version, kept in step with sdk/VERSION by the release script. */
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 /** The host plugins this SDK speaks to, by SDK method. */
 export const HOST_APIS = Object.freeze({
   user: USER_API,
   login: LOGIN_API,
+  session: SESSION_API,
   pay: PAY_API,
   transfer: TRANSFER_API,
   contacts: CONTACTS_API,
@@ -83,9 +85,12 @@ export const supports = (capability) => {
 export const miniSDK = Object.freeze({
   VERSION,
   configure,
+  /** Whether calls answer from fixtures instead of the host (DevTools, or forced). */
+  simulated: isSimulated,
   supports,
   user,
   login,
+  session,
   pay,
   transfer,
   contacts,
@@ -120,8 +125,10 @@ export {
   configure,
   resetConfig,
   DEFAULT_FIXTURES,
+  isSimulated,
   user,
   login,
+  session,
   pay,
   transfer,
   contacts,

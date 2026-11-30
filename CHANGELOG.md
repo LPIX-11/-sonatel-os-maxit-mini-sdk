@@ -2,6 +2,14 @@
 
 All notable changes to the vendored `sdk/` folder. The updater prints the sections between your installed version and the one it installs.
 
+## [0.3.0] - 2026-11-30
+
+- **The SDK decides by itself when to simulate: where there is no host.** `simulate` now defaults to `'auto'`: fixtures in TCMPP DevTools (whose platform is `devtools`), the real host everywhere else. An app keeps no `__DEV__` / `SIMULATE` switch of its own, and a build in customers' hands cannot simulate by accident. `simulate: true | false` still forces either way. **Changed default:** an app that never passed `simulate` used to get `UNAVAILABLE` in DevTools and now gets fixtures.
+- **`miniSDK.session()` — the whole auth-broker handshake.** `configure({ broker: { gatewayUrl, appId } })`, then `session()` resolves `{ accessToken, baseUrl, expiresIn }`. On a phone the one-time code comes from the host; simulated, it is asked of the broker's `/auth/code` for the simulated user (`fixtures.user.msisdn`), so DevTools runs the real handshake against the sandbox. Apps no longer carry their own copy of those two requests. Rejects `INVALID` without a broker, `REFUSED` with the broker's words when it says no, `UNAVAILABLE` / `TIMEOUT` without an answer.
+- `miniSDK.login()` simulated, with a broker configured, returns a real sandbox code instead of the fixture one.
+- `miniSDK.simulated()` says which way the SDK is answering.
+- HOST_CONTRACT: the broker's two endpoints, and open question 8: `/auth/code` must be refused by the production broker.
+
 ## [0.2.0] - 2026-11-22
 
 - **`miniSDK.transfer({ amount, receiver, receiverName?, message? })` — person-to-person Orange Money, through the host's `transfertMoney`.** Resolves `{ txnid, sender, sent, raw }`; rejects the usual `HostError` codes with `uncertain` on `TIMEOUT` / `HOST_ERROR`. The request is the two fields the host reads: no `sender` (the host debits its own session) and no `fees` (the host computes them), so an app can no longer believe it set either. The call waits the payment's ten minutes. « User cancelled » and « Pin is required » both read as `CANCELLED`; the generic classifier filed the second under `REFUSED`.
