@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { session } from './session.js';
 import { login } from './login.js';
-import { configure, resetConfig, isDev, isSimulated } from '../core/config.js';
+import { configure, resetConfig, isDev, isSimulated, GATEWAYS } from '../core/config.js';
 import { miniSDK } from '../index.js';
 
 const BROKER = { gatewayUrl: 'https://broker.test/v1/', appId: 'mp-app' };
@@ -49,6 +49,44 @@ describe('the two switches', () => {
     wx.getSystemInfoSync = () => ({ platform: 'devtools' });
     resetConfig();
     expect([isDev(), isSimulated()]).toEqual([false, false]);
+  });
+});
+
+describe('where the broker lives', () => {
+  const urlOf = async (options) => {
+    resetConfig();
+    configure({ simulate: true, fixtures: INSTANT, ...options });
+    wx.request = vi.fn(({ success }) =>
+      success({ statusCode: 200, data: { success: true, data: { code: 'C' } } })
+    );
+    await session().catch(() => {});
+    return wx.request.mock.calls[0][0].url;
+  };
+
+  it('is the sandbox in dev, with a code asked of it', async () => {
+    expect(await urlOf({ dev: true, broker: { appId: 'mp-app' } })).toBe(
+      `${GATEWAYS.SANDBOX}/auth/code`
+    );
+  });
+
+  it('is production otherwise, with the host’s code', async () => {
+    expect(await urlOf({ broker: { appId: 'mp-app' } })).toBe(
+      `${GATEWAYS.PRODUCTION}/auth/session`
+    );
+  });
+
+  it('is wherever the app says, when it overrides the address', async () => {
+    const url = await urlOf({
+      dev: true,
+      broker: { appId: 'mp-app', gatewayUrl: 'https://my.broker/v1/' },
+    });
+    expect(url).toBe('https://my.broker/v1/auth/code');
+  });
+
+  it('is nowhere until the app says who it is', async () => {
+    resetConfig();
+    configure({ dev: true, broker: { gatewayUrl: 'https://my.broker/v1' } });
+    await expect(session()).rejects.toMatchObject({ code: 'INVALID' });
   });
 });
 

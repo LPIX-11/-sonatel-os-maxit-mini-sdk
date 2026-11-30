@@ -9,7 +9,8 @@
 //      the API base it is valid on, and how long for.
 //
 // The app keeps the answer (and decides when to ask again); it never knows
-// which way the code came. Needs `configure({ broker: { gatewayUrl, appId } })`.
+// which way the code came, nor where the broker lives: sandbox in `dev`,
+// production otherwise. Needs `configure({ broker: { appId } })`.
 // ============================================================================
 
 import { broker } from '../core/config.js';

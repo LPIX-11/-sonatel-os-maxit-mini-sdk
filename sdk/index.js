@@ -3,7 +3,7 @@
 //
 //   import { miniSDK } from './sdk/index.js';
 //
-//   miniSDK.configure({ dev: false, simulate: false, broker: { gatewayUrl, appId }, log });
+//   miniSDK.configure({ dev: false, simulate: false, broker: { appId }, log });
 //   const user  = await miniSDK.user();            // { msisdn, fullName, … }
 //   const { accessToken, baseUrl } = await miniSDK.session();   // through the auth broker
 //   const { txnid } = await miniSDK.pay({ amount, receiver, receiverName, message, serviceId });
