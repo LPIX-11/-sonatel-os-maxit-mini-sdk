@@ -72,7 +72,7 @@ App({
     miniSDK.configure({
       dev: config.DEV, // a broker code without a host session
       simulate: config.SIMULATE, // fixtures instead of the host, for DevTools
-      broker: { gatewayUrl: config.GATEWAY_URL, appId: config.APP_ID },
+      broker: { appId: config.APP_ID },
       log: (level, api, message, ctx) => logger[level](`[sdk:${api}] ${message}`, ctx),
     });
   },
@@ -150,7 +150,7 @@ Call `miniSDK.configure()` once at boot. It is **partial** — only the keys you
 
 ```javascript
 miniSDK.configure({ dev: true, simulate: true }); // DevTools: no host, sandbox broker
-miniSDK.configure({ dev: true }); // a test phone: the real host, a broker code without a host session
+miniSDK.configure({ dev: true }); // a test phone on the sandbox: the real host, a broker code
 miniSDK.configure({}); // production
 ```
 
@@ -160,7 +160,7 @@ The whole call:
 miniSDK.configure({
   dev: false,
   simulate: false,
-  broker: { gatewayUrl: config.GATEWAY_URL, appId: config.APP_ID },
+  broker: { appId: config.APP_ID }, // gatewayUrl only to override the broker's address
   fixtures: { user: { msisdn: '780000000', firstName: 'Awa', lastName: 'Bâ' } },
   log: (level, api, message, ctx) => logger[level](`[sdk:${api}] ${message}`, ctx),
   confirm: (message) => myDialog(message), // your UI for the identical-payment prompt
@@ -168,15 +168,15 @@ miniSDK.configure({
 });
 ```
 
-| Option      | Type                                 | Default    | What it does                                                                                 |
-| ----------- | ------------------------------------ | ---------- | -------------------------------------------------------------------------------------------- |
-| `dev`       | `boolean`                            | `false`    | The session's one-time code is asked of the broker (`/auth/code`) instead of the host.       |
-| `simulate`  | `boolean`                            | `false`    | Host plugins answer from fixtures instead of the host. For DevTools, where there is no host. |
-| `broker`    | `{ gatewayUrl, appId }`              | `null`     | The auth broker `session()` talks to.                                                        |
-| `fixtures`  | `object`                             | see below  | Override any canned answer (merged over the defaults).                                       |
-| `log`       | `(level, api, message, ctx) => void` | `null`     | Your logger. The SDK is silent until you give it one, and a throwing logger never breaks it. |
-| `confirm`   | `(message) => Promise<boolean>`      | host modal | Your dialog for the identical-transaction prompt (falls back to `wx.showModal`).             |
-| `timeoutMs` | `number`                             | `30000`    | How long to wait for the host before a `TIMEOUT`.                                            |
+| Option      | Type                                 | Default    | What it does                                                                                   |
+| ----------- | ------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------- |
+| `dev`       | `boolean`                            | `false`    | The sandbox: its broker, and a one-time code asked of it instead of the host. Off: production. |
+| `simulate`  | `boolean`                            | `false`    | Host plugins answer from fixtures instead of the host. For DevTools, where there is no host.   |
+| `broker`    | `{ appId, gatewayUrl? }`             | `null`     | The app's id at the auth broker. `gatewayUrl` only overrides the address the SDK knows.        |
+| `fixtures`  | `object`                             | see below  | Override any canned answer (merged over the defaults).                                         |
+| `log`       | `(level, api, message, ctx) => void` | `null`     | Your logger. The SDK is silent until you give it one, and a throwing logger never breaks it.   |
+| `confirm`   | `(message) => Promise<boolean>`      | host modal | Your dialog for the identical-transaction prompt (falls back to `wx.showModal`).               |
+| `timeoutMs` | `number`                             | `30000`    | How long to wait for the host before a `TIMEOUT`.                                              |
 
 <details>
 <summary><strong>The simulation fixtures (<code>DEFAULT_FIXTURES</code>)</strong></summary>
@@ -238,7 +238,7 @@ const session = await http.post('/auth/session', { code, appId: APP_ID });
 
 ### 🎟️ `miniSDK.session()`
 
-The app's session with its backend, through the auth broker: a one-time code, exchanged for the upstream token. Needs `configure({ broker })`.
+The app's session with its backend, through the auth broker: a one-time code, exchanged for the upstream token. Needs `configure({ broker: { appId } })`. The SDK knows where the broker lives: the sandbox in `dev`, production otherwise; `broker.gatewayUrl` overrides it.
 
 ```javascript
 const { accessToken, baseUrl, expiresIn } = await miniSDK.session();
