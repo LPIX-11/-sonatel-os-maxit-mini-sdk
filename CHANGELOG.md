@@ -4,10 +4,10 @@ All notable changes to the vendored `sdk/` folder. The updater prints the sectio
 
 ## [0.3.0] - 2026-11-30
 
-- **The SDK decides by itself when to simulate: where there is no host.** `simulate` now defaults to `'auto'`: fixtures in TCMPP DevTools (whose platform is `devtools`), the real host everywhere else. An app keeps no `__DEV__` / `SIMULATE` switch of its own, and a build in customers' hands cannot simulate by accident. `simulate: true | false` still forces either way. **Changed default:** an app that never passed `simulate` used to get `UNAVAILABLE` in DevTools and now gets fixtures.
-- **`miniSDK.session()` — the whole auth-broker handshake.** `configure({ broker: { gatewayUrl, appId } })`, then `session()` resolves `{ accessToken, baseUrl, expiresIn }`. On a phone the one-time code comes from the host; simulated, it is asked of the broker's `/auth/code` for the simulated user (`fixtures.user.msisdn`), so DevTools runs the real handshake against the sandbox. Apps no longer carry their own copy of those two requests. Rejects `INVALID` without a broker, `REFUSED` with the broker's words when it says no, `UNAVAILABLE` / `TIMEOUT` without an answer.
-- `miniSDK.login()` simulated, with a broker configured, returns a real sandbox code instead of the fixture one.
-- `miniSDK.simulated()` says which way the SDK is answering.
+- **Two switches, both off by default: `miniSDK.configure({ dev: true, simulate: true })`.** `simulate` is the one that existed: host plugins answer from fixtures. `dev` is new: the session's one-time code is asked of the broker's `/auth/code` instead of the host, for whoever `user()` answers (the simulated user under `simulate`, the host's own otherwise). A build nobody configured is a production build. An app keeps no dev logic of its own beyond passing the two values.
+- **`miniSDK.session()` — the whole auth-broker handshake.** `configure({ broker: { gatewayUrl, appId } })`, then `session()` resolves `{ accessToken, baseUrl, expiresIn }`: a code (from the host, or from the broker in `dev`), then its exchange. Apps no longer carry their own copy of those two requests. Rejects `INVALID` without a broker, `REFUSED` with the broker's words when it says no, `UNAVAILABLE` / `TIMEOUT` without an answer.
+- `miniSDK.login()` in `dev` returns a real broker code; simulated without `dev`, the fixture code as before.
+- `miniSDK.dev()` and `miniSDK.simulated()` say how the SDK is configured.
 - HOST_CONTRACT: the broker's two endpoints, and open question 8: `/auth/code` must be refused by the production broker.
 
 ## [0.2.0] - 2026-11-22

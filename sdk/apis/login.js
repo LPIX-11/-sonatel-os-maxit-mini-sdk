@@ -5,14 +5,15 @@
 // `{GATEWAY_URL}/auth/session {code, appId}` and gets its upstream token
 // back. No secret ever ships in the mini-program.
 //
-// Simulated (DevTools has no host to mint a code): with a broker configured,
-// the code is asked of the broker itself, for the simulated user, so the rest
-// of the handshake runs for real against the sandbox. Without one, the
-// fixture code is answered, as before.
+// In `dev`, the code is asked of the broker itself (`/auth/code`, a sandbox
+// broker only), for the simulated user or, on a phone, for the host's user:
+// the rest of the handshake then runs for real, with no host session needed.
+// Simulated without `dev`, the fixture code is answered.
 // ============================================================================
 
 import { invoke, withRetry, wait } from '../core/invoke.js';
-import { isSimulated, fixtures, delay, broker } from '../core/config.js';
+import { isDev, isSimulated, fixtures, delay, broker } from '../core/config.js';
+import { user } from './user.js';
 import { postJson } from '../core/http.js';
 import { HostError, ERROR_CODES } from '../core/errors.js';
 
@@ -26,14 +27,23 @@ const WARMUP_MS = 1000;
 const CODE_PATH = '/auth/code';
 
 /**
- * Ask the broker for a code for the simulated user.
- * @param {{gatewayUrl: string, appId: string}} target
+ * Ask the broker for a code, for whoever `user()` answers: the simulated user
+ * under `simulate`, the host's otherwise.
  * @returns {Promise<string>}
- * @throws {HostError} REFUSED when the broker says no (unknown app, a production broker)
+ * @throws {HostError} INVALID without a configured broker; REFUSED when the
+ *   broker says no (unknown app, a production broker)
  */
-const codeFromBroker = async ({ gatewayUrl, appId }) => {
-  const { msisdn } = fixtures().user;
-  const answer = await postJson(`${gatewayUrl}${CODE_PATH}`, { msisdn, appId }, { api: API });
+const codeFromBroker = async () => {
+  const target = broker();
+  if (!target) {
+    throw new HostError(ERROR_CODES.INVALID, { api: API, hostMessage: 'dev needs a broker' });
+  }
+  const { msisdn } = await user();
+  const answer = await postJson(
+    `${target.gatewayUrl}${CODE_PATH}`,
+    { msisdn, appId: target.appId },
+    { api: API }
+  );
   const code = answer && answer.data && answer.data.code;
   if (!code) {
     throw new HostError(ERROR_CODES.HOST_ERROR, { api: API, raw: answer, hostMessage: 'no code' });
@@ -49,11 +59,10 @@ const codeFromBroker = async ({ gatewayUrl, appId }) => {
  * @throws {HostError}
  */
 export const login = async ({ maxAttempts = 3 } = {}) => {
+  if (isDev()) {
+    return codeFromBroker();
+  }
   if (isSimulated()) {
-    const target = broker();
-    if (target) {
-      return codeFromBroker(target);
-    }
     await delay();
     return fixtures().loginCode;
   }

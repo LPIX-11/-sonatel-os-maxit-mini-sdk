@@ -70,7 +70,9 @@ import { miniSDK } from './sdk/index.js';
 App({
   onLaunch() {
     miniSDK.configure({
-      broker: { gatewayUrl: config.GATEWAY_URL, appId: config.APP_ID }, // fixtures in DevTools, the real host on device: the SDK decides
+      dev: config.DEV, // a broker code without a host session
+      simulate: config.SIMULATE, // fixtures instead of the host, for DevTools
+      broker: { gatewayUrl: config.GATEWAY_URL, appId: config.APP_ID },
       log: (level, api, message, ctx) => logger[level](`[sdk:${api}] ${message}`, ctx),
     });
   },
@@ -144,10 +146,20 @@ await miniSDK.screen.protect(true);
 
 ## ⚙️ Configure
 
-Call `miniSDK.configure()` once at boot. It is **partial** — only the keys you pass change. The app keeps no "dev" switch: the SDK simulates by itself where there is no host (TCMPP DevTools) and nowhere else.
+Call `miniSDK.configure()` once at boot. It is **partial** — only the keys you pass change. Two switches, both off unless you turn them on, so a build nobody configured is a production build:
+
+```javascript
+miniSDK.configure({ dev: true, simulate: true }); // DevTools: no host, sandbox broker
+miniSDK.configure({ dev: true }); // a test phone: the real host, a broker code without a host session
+miniSDK.configure({}); // production
+```
+
+The whole call:
 
 ```javascript
 miniSDK.configure({
+  dev: false,
+  simulate: false,
   broker: { gatewayUrl: config.GATEWAY_URL, appId: config.APP_ID },
   fixtures: { user: { msisdn: '780000000', firstName: 'Awa', lastName: 'Bâ' } },
   log: (level, api, message, ctx) => logger[level](`[sdk:${api}] ${message}`, ctx),
@@ -158,7 +170,8 @@ miniSDK.configure({
 
 | Option      | Type                                 | Default    | What it does                                                                                 |
 | ----------- | ------------------------------------ | ---------- | -------------------------------------------------------------------------------------------- |
-| `simulate`  | `boolean \| 'auto'`                  | `'auto'`   | `'auto'`: fixtures in DevTools, the real host on a phone. `true` / `false` force either way. |
+| `dev`       | `boolean`                            | `false`    | The session's one-time code is asked of the broker (`/auth/code`) instead of the host.       |
+| `simulate`  | `boolean`                            | `false`    | Host plugins answer from fixtures instead of the host. For DevTools, where there is no host. |
 | `broker`    | `{ gatewayUrl, appId }`              | `null`     | The auth broker `session()` talks to.                                                        |
 | `fixtures`  | `object`                             | see below  | Override any canned answer (merged over the defaults).                                       |
 | `log`       | `(level, api, message, ctx) => void` | `null`     | Your logger. The SDK is silent until you give it one, and a throwing logger never breaks it. |
@@ -231,7 +244,7 @@ The app's session with its backend, through the auth broker: a one-time code, ex
 const { accessToken, baseUrl, expiresIn } = await miniSDK.session();
 ```
 
-On a phone the code comes from the host (`login()`). Simulated, it is asked of the broker's `/auth/code` for the simulated user, so DevTools runs the real handshake against the sandbox and the app never knows which way the code came. **Returns** `Promise<{ accessToken, baseUrl, expiresIn: number | null }>`. **Rejects** `INVALID` (no broker configured), `REFUSED` (the broker said no; its words are on `hostMessage`), `UNAVAILABLE` / `TIMEOUT` (no answer), plus the codes of `login()`. Caching the token and asking again before it expires stay the app's.
+By default the code comes from the host (`login()`). In `dev` it is asked of the broker's `/auth/code`, for the simulated user under `simulate` or the host's own user otherwise, so DevTools runs the real handshake against the sandbox and the app never knows which way the code came. **Returns** `Promise<{ accessToken, baseUrl, expiresIn: number | null }>`. **Rejects** `INVALID` (no broker configured), `REFUSED` (the broker said no; its words are on `hostMessage`), `UNAVAILABLE` / `TIMEOUT` (no answer), plus the codes of `login()`. Caching the token and asking again before it expires stay the app's.
 
 ### 💳 `miniSDK.pay(order, handlers?)`
 
@@ -471,7 +484,7 @@ For a plugin the SDK does not wrap yet, `miniSDK.raw` is the low level:
 
 ## 🧪 Simulation & DevTools
 
-There is no host in DevTools, and the SDK knows: every call answers from fixtures there without being asked. To force it elsewhere (rehearsing a refusal on a phone), or to rehearse a flow, configure it:
+There is no host in DevTools. Turn on `simulate` and every host call answers from fixtures; add `dev` and the session is opened with the sandbox broker for the simulated user:
 
 ```javascript
 miniSDK.configure({ simulate: true, fixtures: { identicalOnce: true } });
@@ -479,7 +492,7 @@ miniSDK.configure({ simulate: true, fixtures: { identicalOnce: true } });
 const { txnid } = await miniSDK.pay(order); // resolves a fake MP-DEV-… txnid
 ```
 
-Flip `identicalOnce` to rehearse the duplicate-payment flow, override any fixture to drive a screen. The real host is used everywhere but DevTools, unless `simulate` is forced. `miniSDK.simulated()` says which way the SDK is answering.
+Flip `identicalOnce` to rehearse the duplicate-payment flow, override any fixture to drive a screen. The real host is used the moment `simulate` is `false`. `miniSDK.dev()` and `miniSDK.simulated()` say how the SDK is configured.
 
 To rehearse a **deep link** — including the new launch-options door, which is not a `wx` call the fake host could stand in for — build sample options with `mockLaunchOptions` (from `sdk/mock/host.js`) and hand them to `deeplink`:
 

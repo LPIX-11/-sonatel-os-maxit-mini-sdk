@@ -1,28 +1,28 @@
 // ============================================================================
 // CONFIGURATION — one call at boot, then every API reads it.
 //
+//   miniSDK.configure({ dev: true, simulate: true });
+//
+// Two switches, both off unless the app turns them on, so a build nobody
+// configured is a production build:
+//
+//   dev       the session's one-time code is asked of the (sandbox) broker
+//             instead of the host. For working without a host session:
+//             DevTools, a test phone.
+//   simulate  host plugins answer from fixtures instead of the host: who the
+//             user is, their contacts, a payment, a transfer. For DevTools,
+//             where there is no host at all.
+//
+// The rest:
+//
 //   miniSDK.configure({
 //     broker: { gatewayUrl, appId },   // the auth broker session() talks to
 //     fixtures: { user: {…} },         // override any default fixture
-//     simulate: true | false,          // only to force it; left alone, see below
 //     log: (level, api, message, ctx) => …,   // your logger; silent by default
 //     confirm: (message) => Promise<boolean>, // your dialog for the identical prompt
 //     timeoutMs: 30000,
 //   });
-//
-// The SDK decides by itself when to simulate: where there is no host. TCMPP
-// DevTools has none and says so (its platform is `devtools`); a phone never
-// does, so a build in customers' hands cannot simulate by accident. An app
-// keeps no "dev" switch of its own. `simulate: true | false` forces either
-// way, for the rare case: rehearsing a refused transfer on a phone, or
-// running DevTools against a host bridge.
 // ============================================================================
-
-/** Let the SDK decide: simulate where there is no host. */
-export const SIMULATE_AUTO = 'auto';
-
-/** The platform TCMPP DevTools reports. */
-const DEVTOOLS_PLATFORM = 'devtools';
 
 /** The canned answers a simulated host gives. Every one can be overridden. */
 export const DEFAULT_FIXTURES = Object.freeze({
@@ -47,9 +47,8 @@ export const DEFAULT_FIXTURES = Object.freeze({
 });
 
 const state = {
-  simulate: SIMULATE_AUTO,
-  /** @type {boolean|null} whether this is DevTools; read once, on first need */
-  devtools: null,
+  dev: false,
+  simulate: false,
   /** @type {{gatewayUrl: string, appId: string}|null} */
   broker: null,
   fixtures: { ...DEFAULT_FIXTURES },
@@ -71,7 +70,8 @@ const brokerOf = ({ gatewayUrl, appId }) => ({
 /**
  * Configure the SDK. Partial: only the keys given change.
  * @param {Object} [options]
- * @param {boolean|'auto'} [options.simulate] - `'auto'` (the default) simulates in DevTools only
+ * @param {boolean} [options.dev] - ask the broker for the session's code instead of the host; off by default
+ * @param {boolean} [options.simulate] - answer host plugins from fixtures; off by default
  * @param {{gatewayUrl: string, appId: string}} [options.broker] - the auth broker
  * @param {Object} [options.fixtures]
  * @param {(level: string, api: string, message: string, ctx?: Object) => void} [options.log]
@@ -80,7 +80,10 @@ const brokerOf = ({ gatewayUrl, appId }) => ({
  * @returns {void}
  */
 export const configure = (options = {}) => {
-  if (typeof options.simulate === 'boolean' || options.simulate === SIMULATE_AUTO) {
+  if (typeof options.dev === 'boolean') {
+    state.dev = options.dev;
+  }
+  if (typeof options.simulate === 'boolean') {
     state.simulate = options.simulate;
   }
   if (options.broker && typeof options.broker === 'object') {
@@ -100,25 +103,11 @@ export const configure = (options = {}) => {
   }
 };
 
-/**
- * Whether this is TCMPP DevTools, where no host exists. Read once.
- * @returns {boolean}
- */
-export const isDevtools = () => {
-  if (state.devtools === null) {
-    try {
-      const info =
-        typeof wx !== 'undefined' && wx.getSystemInfoSync ? wx.getSystemInfoSync() : null;
-      state.devtools = Boolean(info && info.platform === DEVTOOLS_PLATFORM);
-    } catch (_e) {
-      state.devtools = false;
-    }
-  }
-  return state.devtools;
-};
+/** @returns {boolean} whether the session's code comes from the broker instead of the host */
+export const isDev = () => state.dev;
 
-/** @returns {boolean} whether calls answer from fixtures instead of the host */
-export const isSimulated = () => (state.simulate === SIMULATE_AUTO ? isDevtools() : state.simulate);
+/** @returns {boolean} whether host plugins answer from fixtures instead of the host */
+export const isSimulated = () => state.simulate;
 
 /** @returns {{gatewayUrl: string, appId: string}|null} the auth broker, when one was configured */
 export const broker = () =>
@@ -153,8 +142,8 @@ export const log = (level, api, message, ctx) => {
 
 /** Test hook: back to defaults. */
 export const resetConfig = () => {
-  state.simulate = SIMULATE_AUTO;
-  state.devtools = null;
+  state.dev = false;
+  state.simulate = false;
   state.broker = null;
   state.fixtures = { ...DEFAULT_FIXTURES };
   state.log = null;

@@ -3,8 +3,8 @@
 //
 // Two steps, the same for every mini-program:
 //
-//   1. a one-time code: minted by the host for its user (`login()`), or asked
-//      of the sandbox broker for the simulated user where there is no host;
+//   1. a one-time code: minted by the host for its user (`login()`), or, in
+//      `dev`, asked of the sandbox broker;
 //   2. `POST {gatewayUrl}/auth/session {code, appId}` → the upstream token,
 //      the API base it is valid on, and how long for.
 //

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { session } from './session.js';
 import { login } from './login.js';
-import { configure, resetConfig, isSimulated } from '../core/config.js';
+import { configure, resetConfig, isDev, isSimulated } from '../core/config.js';
 import { miniSDK } from '../index.js';
 
 const BROKER = { gatewayUrl: 'https://broker.test/v1/', appId: 'mp-app' };
+const INSTANT = { latencyMs: 0 };
 const hostOk = (data) => ({ result: 'success', status_code: 200, data });
 
 /** A broker that answers each path with what the test gives. */
@@ -15,10 +16,12 @@ const brokerAnswering = (answers) =>
     success({ statusCode: status, data: body });
   });
 
-/** DevTools: no host, and the runtime says so. */
-const inDevtools = () => {
-  wx.getSystemInfoSync = () => ({ platform: 'devtools' });
-  resetConfig();
+const code = (value) => ({ body: { success: true, data: { code: value } } });
+const SESSION = {
+  body: {
+    success: true,
+    data: { accessToken: 'tok', baseUrl: 'https://api.test/v1', expiresIn: 600 },
+  },
 };
 
 beforeEach(() => {
@@ -27,43 +30,37 @@ beforeEach(() => {
   vi.useRealTimers();
 });
 
-describe('deciding when to simulate', () => {
-  it('never simulates on a phone unless told to', () => {
-    expect(isSimulated()).toBe(false);
-    expect(miniSDK.simulated()).toBe(false);
-    configure({ simulate: true });
-    expect(isSimulated()).toBe(true);
+describe('the two switches', () => {
+  it('are both off unless the app turns them on', () => {
+    expect([isDev(), isSimulated()]).toEqual([false, false]);
+    expect([miniSDK.dev(), miniSDK.simulated()]).toEqual([false, false]);
   });
 
-  it('simulates by itself in DevTools, where there is no host', () => {
-    inDevtools();
-    expect(isSimulated()).toBe(true);
+  it('are set apart from each other, and only by a boolean', () => {
+    configure({ dev: true });
+    expect([isDev(), isSimulated()]).toEqual([true, false]);
+    configure({ simulate: true, dev: 'yes' });
+    expect([isDev(), isSimulated()]).toEqual([true, true]);
+    configure({ dev: false });
+    expect([isDev(), isSimulated()]).toEqual([false, true]);
   });
 
-  it('can be told not to, even in DevTools, and handed back the decision', () => {
-    inDevtools();
-    configure({ simulate: false });
-    expect(isSimulated()).toBe(false);
-    configure({ simulate: 'auto' });
-    expect(isSimulated()).toBe(true);
-  });
-
-  it('does not simulate when the runtime cannot say where it is', () => {
-    wx.getSystemInfoSync = () => {
-      throw new Error('no system info');
-    };
+  it('do not turn themselves on in DevTools', () => {
+    wx.getSystemInfoSync = () => ({ platform: 'devtools' });
     resetConfig();
-    expect(isSimulated()).toBe(false);
+    expect([isDev(), isSimulated()]).toEqual([false, false]);
   });
 });
 
-describe('login, simulated', () => {
-  it('asks the broker for a code for the simulated user', async () => {
-    inDevtools();
-    configure({ broker: BROKER, fixtures: { user: { msisdn: '777917217' }, latencyMs: 0 } });
-    wx.request = brokerAnswering({
-      '/auth/code': { body: { success: true, data: { code: 'C-1' } } },
+describe('login', () => {
+  it('in dev, simulated: asks the broker for a code for the simulated user', async () => {
+    configure({
+      dev: true,
+      simulate: true,
+      broker: BROKER,
+      fixtures: { user: { msisdn: '777917217' }, ...INSTANT },
     });
+    wx.request = brokerAnswering({ '/auth/code': code('C-1') });
     expect(await login()).toBe('C-1');
     expect(wx.request).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -74,15 +71,33 @@ describe('login, simulated', () => {
     );
   });
 
-  it('answers the fixture code when no broker is configured', async () => {
-    inDevtools();
-    configure({ fixtures: { latencyMs: 0 } });
+  it('in dev on a phone: asks the broker for a code for the host’s own user', async () => {
+    vi.useFakeTimers();
+    configure({ dev: true, broker: BROKER });
+    wx.invokeNativePlugin = vi.fn((call) =>
+      call.success(hostOk({ user: { msisdn: '+221 77 000 00 09', firstName: 'Awa' } }))
+    );
+    wx.request = brokerAnswering({ '/auth/code': code('C-9') });
+    const pending = login();
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe('C-9');
+    expect(wx.request.mock.calls[0][0].data).toEqual({ msisdn: '770000009', appId: 'mp-app' });
+  });
+
+  it('in dev without a broker: says the call is invalid', async () => {
+    configure({ dev: true, simulate: true, fixtures: INSTANT });
+    await expect(login()).rejects.toMatchObject({ code: 'INVALID' });
+  });
+
+  it('simulated without dev: answers the fixture code and asks nobody', async () => {
+    configure({ simulate: true, broker: BROKER, fixtures: INSTANT });
+    wx.request = vi.fn();
     expect(await login()).toBe('DEV-CODE-0001');
+    expect(wx.request).not.toHaveBeenCalled();
   });
 
   it('says REFUSED, with the broker’s words, when the broker mints no code here', async () => {
-    inDevtools();
-    configure({ broker: BROKER });
+    configure({ dev: true, simulate: true, broker: BROKER, fixtures: INSTANT });
     const body = { success: false, error: { detail: 'App with ID "mp-app" not found.' } };
     wx.request = brokerAnswering({ '/auth/code': { status: 404, body } });
     await expect(login()).rejects.toMatchObject({
@@ -93,20 +108,18 @@ describe('login, simulated', () => {
 });
 
 describe('session', () => {
-  const sessionBody = {
-    success: true,
-    data: { accessToken: 'tok', baseUrl: 'https://api.test/v1', expiresIn: 600 },
-  };
+  const inDevtools = () =>
+    configure({ dev: true, simulate: true, broker: BROKER, fixtures: INSTANT });
 
   it('needs a broker', async () => {
     await expect(session()).rejects.toMatchObject({ code: 'INVALID' });
   });
 
-  it('on a phone: takes the code from the host and exchanges it', async () => {
+  it('by default: takes the code from the host and exchanges it', async () => {
     vi.useFakeTimers();
     configure({ broker: BROKER });
     wx.invokeNativePlugin = vi.fn((call) => call.success(hostOk({ code: 'HOST-CODE' })));
-    wx.request = brokerAnswering({ '/auth/session': { body: sessionBody } });
+    wx.request = brokerAnswering({ '/auth/session': SESSION });
     const pending = session();
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({
@@ -121,15 +134,10 @@ describe('session', () => {
     });
   });
 
-  it('in DevTools: asks the broker for the code, then exchanges it, with no host at all', async () => {
+  it('in dev, simulated: the whole handshake with no host at all', async () => {
     inDevtools();
-    configure({ broker: BROKER, fixtures: { latencyMs: 0 } });
-    wx.request = brokerAnswering({
-      '/auth/code': { body: { success: true, data: { code: 'C-2' } } },
-      '/auth/session': {
-        body: { success: true, data: { accessToken: 'tok', baseUrl: 'https://api.test/v1' } },
-      },
-    });
+    const bare = { success: true, data: { accessToken: 'tok', baseUrl: 'https://api.test/v1' } };
+    wx.request = brokerAnswering({ '/auth/code': code('C-2'), '/auth/session': { body: bare } });
     expect(await session()).toEqual({
       accessToken: 'tok',
       baseUrl: 'https://api.test/v1',
@@ -144,7 +152,6 @@ describe('session', () => {
 
   it('tells no network from a refusal, and a broker that failed from both', async () => {
     inDevtools();
-    configure({ broker: BROKER });
     wx.request = vi.fn(({ fail }) => fail({ errMsg: 'request:fail' }));
     await expect(session()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     wx.request = vi.fn(({ fail }) => fail({ errMsg: 'request:fail timeout' }));
@@ -155,9 +162,8 @@ describe('session', () => {
 
   it('refuses a session that names no token or no base', async () => {
     inDevtools();
-    configure({ broker: BROKER });
     wx.request = brokerAnswering({
-      '/auth/code': { body: { success: true, data: { code: 'C-3' } } },
+      '/auth/code': code('C-3'),
       '/auth/session': { body: { success: true, data: { accessToken: 'tok' } } },
     });
     await expect(session()).rejects.toMatchObject({ code: 'HOST_ERROR' });
@@ -165,7 +171,6 @@ describe('session', () => {
 
   it('is unavailable where there is no way to send a request', async () => {
     inDevtools();
-    configure({ broker: BROKER });
     await expect(session()).rejects.toMatchObject({ code: 'UNAVAILABLE' });
   });
 });

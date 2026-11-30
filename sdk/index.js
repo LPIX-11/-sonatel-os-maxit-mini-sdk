@@ -3,7 +3,7 @@
 //
 //   import { miniSDK } from './sdk/index.js';
 //
-//   miniSDK.configure({ broker: { gatewayUrl, appId }, log });
+//   miniSDK.configure({ dev: false, simulate: false, broker: { gatewayUrl, appId }, log });
 //   const user  = await miniSDK.user();            // { msisdn, fullName, … }
 //   const { accessToken, baseUrl } = await miniSDK.session();   // through the auth broker
 //   const { txnid } = await miniSDK.pay({ amount, receiver, receiverName, message, serviceId });
@@ -22,7 +22,7 @@
 // belongs in the SDK repo so every app gets it.
 // ============================================================================
 
-import { configure, resetConfig, isSimulated, DEFAULT_FIXTURES } from './core/config.js';
+import { configure, resetConfig, isDev, isSimulated, DEFAULT_FIXTURES } from './core/config.js';
 import { session, API as SESSION_API } from './apis/session.js';
 import { hasHost, runtime, invoke, withRetry } from './core/invoke.js';
 import { HostError, ERROR_CODES, isHostError } from './core/errors.js';
@@ -85,7 +85,9 @@ export const supports = (capability) => {
 export const miniSDK = Object.freeze({
   VERSION,
   configure,
-  /** Whether calls answer from fixtures instead of the host (DevTools, or forced). */
+  /** Whether the session's code comes from the broker instead of the host. */
+  dev: isDev,
+  /** Whether host plugins answer from fixtures instead of the host. */
   simulated: isSimulated,
   supports,
   user,
@@ -125,6 +127,7 @@ export {
   configure,
   resetConfig,
   DEFAULT_FIXTURES,
+  isDev,
   isSimulated,
   user,
   login,

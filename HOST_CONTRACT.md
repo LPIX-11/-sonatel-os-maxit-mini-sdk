@@ -129,4 +129,4 @@ Not a host plugin, but the other half of `login`: read from the apps that speak 
 
 `/auth/session` exchanges the host's one-time code. `/auth/code` mints a code without a host, for any number, given only an app id: it exists so that DevTools can run the handshake.
 
-**Open question 8.** `/auth/code` must be refused by the production broker: it would let anyone open a session as any subscriber. The SDK only calls it when simulating, and simulation is DevTools-only by default, but the guarantee has to be the broker's.
+**Open question 8.** `/auth/code` must be refused by the production broker: it would let anyone open a session as any subscriber. The SDK only calls it when an app turns `dev` on, which is off by default, but the guarantee has to be the broker's.
